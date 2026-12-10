@@ -1,0 +1,74 @@
+name: Guildmas Naughty-or-Nice Automation
+
+on:
+  schedule:
+    - cron: '0 9 * * *'
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  naughty-or-nice-audit:
+    name: Stage 1 - Naughty-or-Nice Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run Guildmas repository audit
+        run: node scripts/guildmas-audit.mjs audit audit-report.json
+
+      - name: Upload upstream audit artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: guildmas-audit-report
+          path: audit-report.json
+          retention-days: 7
+
+  santa-workshop-digest:
+    name: Stage 2 - Santa Workshop Digest
+    needs: [naughty-or-nice-audit]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Download upstream audit artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: guildmas-audit-report
+
+      - name: Build festive digest from upstream audit
+        run: |
+          node scripts/guildmas-audit.mjs digest audit-report.json digest.md
+          cat digest.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Post digest comment on pull request
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh pr comment "$PR_NUMBER" --body-file digest.md
+
+      - name: Publish digest issue on scheduled or manual run
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh issue create --title "[Guildmas] Santa's Workshop Naughty-or-Nice Digest" --body-file digest.md
