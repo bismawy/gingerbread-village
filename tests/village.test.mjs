@@ -450,3 +450,74 @@ test("#14 idle fx-canvas skips redundant clearRect calls when no particles or sh
   app.stepRaf(1033.33);
   assert.equal(app.canvasLogs["fx-canvas"].clearRects, 0);
 });
+
+test("#15 keyboard focus-visible indicator wins CSS cascade over lit and hover states on interactive SVG targets", () => {
+  const topLevelCss = cssText
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/@(media|keyframes)[^{]*\{(?:[^{}]*|\{[^{}]*\})*\}/g, "");
+
+  const rules = [];
+  const ruleRe = /([^{}]+)\{([^{}]*)\}/g;
+  let match;
+  let order = 0;
+  while ((match = ruleRe.exec(topLevelCss)) !== null) {
+    const selectors = match[1].split(",").map((s) => s.trim()).filter(Boolean);
+    const body = match[2];
+    const filterMatch = body.match(/\bfilter\s*:\s*([^;]+)/);
+    const outlineMatch = body.match(/\boutline\s*:\s*([^;]+)/);
+    for (const selector of selectors) {
+      rules.push({
+        selector,
+        order: order++,
+        filter: filterMatch ? filterMatch[1].trim() : null,
+        outline: outlineMatch ? outlineMatch[1].trim() : null,
+      });
+    }
+  }
+
+  const specificity = (sel) => {
+    const ids = (sel.match(/#[a-zA-Z0-9_-]+/g) || []).length;
+    const classesAndPseudos = (sel.match(/(\.[a-zA-Z0-9_-]+|:[a-zA-Z0-9_-]+)/g) || []).length;
+    return ids * 1000 + classesAndPseudos * 10;
+  };
+
+  const matchesState = (selector, state) => {
+    const parts = selector.split(/\s+/);
+    if (parts.length !== 1) return false;
+    const tokens = selector.match(/(#[a-zA-Z0-9_-]+|\.[a-zA-Z0-9_-]+|:[a-zA-Z0-9_-]+)/g) || [];
+    return tokens.length > 0 && tokens.every((t) => state.has(t));
+  };
+
+  const winnerFor = (prop, state) => {
+    let best = null;
+    for (const rule of rules) {
+      if (!rule[prop] || !matchesState(rule.selector, state)) continue;
+      const spec = specificity(rule.selector);
+      if (!best || spec > best.spec || (spec === best.spec && rule.order > best.order)) {
+        best = { ...rule, spec };
+      }
+    }
+    return best;
+  };
+
+  const focusedStates = [
+    ["lit house", new Set([".interactive", ".house", ".lit", ":focus-visible"])],
+    ["lit hovered house", new Set([".interactive", ".house", ".lit", ":hover", ":focus-visible"])],
+    ["lit plaza tree", new Set([".interactive", "#plaza-tree", ".lit", ":focus-visible"])],
+    ["hovered snowman", new Set([".interactive", "#snowman", ":hover", ":focus-visible"])],
+    ["hovered moon", new Set([".interactive", "#moon-group", ":hover", ":focus-visible"])],
+  ];
+
+  for (const [label, state] of focusedStates) {
+    const filterWinner = winnerFor("filter", state);
+    assert.ok(
+      filterWinner && filterWinner.selector.includes(":focus-visible"),
+      `Expected :focus-visible filter to win for ${label}, but won by ${filterWinner?.selector}`
+    );
+    const outlineWinner = winnerFor("outline", state);
+    assert.ok(
+      outlineWinner && outlineWinner.outline !== "none",
+      `Expected visible outline fallback for ${label}, got ${outlineWinner?.outline}`
+    );
+  }
+});

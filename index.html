@@ -175,10 +175,6 @@
       transition: filter 0.35s ease;
     }
 
-    .interactive:focus-visible {
-      filter: drop-shadow(0 0 12px rgba(255, 224, 140, 0.95));
-    }
-
     .house {
       transform-box: fill-box;
       transform-origin: bottom center;
@@ -380,6 +376,19 @@
       filter: drop-shadow(0 0 28px rgba(255, 240, 190, 0.72));
     }
 
+    /* Keep keyboard focus visible above lit and hover drop-shadow states */
+    .interactive:focus-visible,
+    .house.lit:focus-visible,
+    .house.lit:hover:focus-visible,
+    #snowman.interactive:focus-visible,
+    #plaza-tree.interactive:focus-visible,
+    #plaza-tree.lit:focus-visible,
+    #moon-group.interactive:focus-visible {
+      filter: drop-shadow(0 0 3px rgba(255, 248, 224, 0.98)) drop-shadow(0 0 14px rgba(255, 224, 140, 0.95));
+      outline: 2px solid #ffe6a3;
+      outline-offset: 4px;
+    }
+
     #sleigh-group {
       opacity: 0;
       pointer-events: none;
@@ -532,6 +541,11 @@
 
     .btn:active {
       transform: translateY(0) scale(0.97);
+    }
+
+    .btn:focus-visible {
+      outline: 2px solid var(--gold);
+      outline-offset: 2px;
     }
 
     .btn.active {
